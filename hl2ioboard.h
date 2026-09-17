@@ -88,12 +88,24 @@ uint8_t hertz2fcode(uint64_t hertz);
 uint64_t fcode2hertz(uint8_t fcode);
 uint8_t fcode2band(uint8_t fcode);
 
+// Veto hook, checked in i2c_slave_handler() before every raw I2C-driven write
+// to an output GPIO (both the REG_OUT_PINS bulk write and the GPIO_DIRECT_BASE
+// single-pin write). Weak default (in i2c_slave_handler.c) always allows, so
+// this is a no-op for every existing firmware. A specific main.c can provide a
+// strong override to permanently reserve a pin it dedicates to something else
+// -- e.g. xpa125b/main.c blocks GPIO19_Out2 because that pin is amplifier PTT,
+// driven only from the HL2 hardware T/R line, never from an I2C write.
+bool io_output_write_allowed(uint gpio);
+bool io_register_write_allowed(uint8_t register_number);
+
 extern uint8_t firmware_version_major;
 extern uint8_t firmware_version_minor;
-extern uint64_t new_tx_freq;
-extern uint8_t new_tx_fcode;
-extern bool rx_freq_changed;
-extern uint8_t rx_freq_high;
-extern uint8_t rx_freq_low;
-extern uint8_t Registers[256];
+// Written by the I2C interrupt handler and consumed by application main loops.
+// Volatile is required so optimized firmware observes asynchronous updates.
+extern volatile uint64_t new_tx_freq;
+extern volatile uint8_t new_tx_fcode;
+extern volatile bool rx_freq_changed;
+extern volatile uint8_t rx_freq_high;
+extern volatile uint8_t rx_freq_low;
+extern volatile uint8_t Registers[256];
 extern irq_handler IrqHandler[256];

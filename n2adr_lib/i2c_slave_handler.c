@@ -7,16 +7,33 @@
 #include "../hl2ioboard.h"
 #include "../i2c_registers.h"
 
-uint8_t Registers[256];		// copy of registers written to the Pico
+volatile uint8_t Registers[256];	// copy of registers written to the Pico
 irq_handler IrqHandler[256];	// call these handlers (if any) after a register is written
 
-uint64_t new_tx_freq;
-uint8_t new_tx_fcode;
-bool rx_freq_changed;
-uint8_t rx_freq_high;
-uint8_t rx_freq_low;
+volatile uint64_t new_tx_freq;
+volatile uint8_t new_tx_fcode;
+volatile bool rx_freq_changed;
+volatile uint8_t rx_freq_high;
+volatile uint8_t rx_freq_low;
 
 static void CheckHPF(void);
+
+// Weak default: allow every output write. A firmware that dedicates a pin to
+// something an I2C write must never touch (e.g. amplifier PTT) overrides this
+// with a strong definition in its own main.c. See hl2ioboard.h.
+__attribute__((weak)) bool io_output_write_allowed(uint gpio)
+{
+	(void)gpio;
+	return true;
+}
+
+// Weak default keeps the N2ADR library backwards compatible. A firmware can
+// reserve application-owned/read-only registers from all I2C masters.
+__attribute__((weak)) bool io_register_write_allowed(uint8_t register_number)
+{
+	(void)register_number;
+	return true;
+}
 
 void i2c_slave_handler(i2c_inst_t *i2c, i2c_slave_event_t event)
 {  // Receive and send I2C traffic. This is an interrupt service routine so return quickly!
@@ -37,13 +54,19 @@ void i2c_slave_handler(i2c_inst_t *i2c, i2c_slave_event_t event)
 		else if (i2c_regs_control >= GPIO_DIRECT_BASE && i2c_regs_control <= GPIO_DIRECT_BASE + 28) {	// direct write to a GPIO pin
 			Registers[i2c_regs_control] = data;
 			gpio = i2c_regs_control - GPIO_DIRECT_BASE;
-			if (gpio_get_function(gpio) == GPIO_FUNC_PWM)	// FAN_WRAP and FT817_WRAP are both equal to 1020
-				pwm_set_gpio_level(gpio, (uint16_t)data * 4);
-			else
-				gpio_put(gpio, data);
+			if (io_output_write_allowed(gpio)) {
+				if (gpio_get_function(gpio) == GPIO_FUNC_PWM)	// FAN_WRAP and FT817_WRAP are both equal to 1020
+					pwm_set_gpio_level(gpio, (uint16_t)data * 4);
+				else
+					gpio_put(gpio, data);
+			}
 			i2c_regs_control++;
 		}
 		else {
+			if (!io_register_write_allowed(i2c_regs_control)) {
+				i2c_regs_control++;
+				break;
+			}
 			Registers[i2c_regs_control] = data;	// this writes read-only registers too
 			switch (i2c_regs_control) {
 			case REG_CONTROL:
@@ -113,15 +136,21 @@ void i2c_slave_handler(i2c_inst_t *i2c, i2c_slave_event_t event)
 				CheckHPF();
 				break;
 			case REG_OUT_PINS:
-				if (gpio_get_function(GPIO08_Out8) == GPIO_FUNC_SIO)
+				if (gpio_get_function(GPIO08_Out8) == GPIO_FUNC_SIO && io_output_write_allowed(GPIO08_Out8))
 					gpio_put(GPIO08_Out8, data & 0x80);
-				gpio_put(GPIO09_Out7, data & 0x40);
-				gpio_put(GPIO22_Out6, data & 0x20);
-				gpio_put(GPIO10_Out5, data & 0x10);
-				gpio_put(GPIO11_Out4, data & 0x08);
-				gpio_put(GPIO20_Out3, data & 0x04);
-				gpio_put(GPIO19_Out2, data & 0x02);
-				if (gpio_get_function(GPIO16_Out1) == GPIO_FUNC_SIO)
+				if (io_output_write_allowed(GPIO09_Out7))
+					gpio_put(GPIO09_Out7, data & 0x40);
+				if (io_output_write_allowed(GPIO22_Out6))
+					gpio_put(GPIO22_Out6, data & 0x20);
+				if (io_output_write_allowed(GPIO10_Out5))
+					gpio_put(GPIO10_Out5, data & 0x10);
+				if (io_output_write_allowed(GPIO11_Out4))
+					gpio_put(GPIO11_Out4, data & 0x08);
+				if (io_output_write_allowed(GPIO20_Out3))
+					gpio_put(GPIO20_Out3, data & 0x04);
+				if (io_output_write_allowed(GPIO19_Out2))
+					gpio_put(GPIO19_Out2, data & 0x02);
+				if (gpio_get_function(GPIO16_Out1) == GPIO_FUNC_SIO && io_output_write_allowed(GPIO16_Out1))
 					gpio_put(GPIO16_Out1, data & 0x01);
 				break;
 			case REG_STATUS:

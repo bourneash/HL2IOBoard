@@ -101,6 +101,9 @@ void xiegu_band_volts(uint8_t band_code)	// Maximum voltage is 5000 mV
 	case BAND_10:
 		J4Pin8_millivolts(2300);
 		break;
+	case BAND_6:
+		J4Pin8_millivolts(2530);
+		break;
 	default:
 		J4Pin8_millivolts(0);
 		break;

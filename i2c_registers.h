@@ -38,6 +38,17 @@
 #define REG_ANTENNA		31
 #define REG_OP_MODE		32
 
+// Application-profile and safety telemetry. Generic firmware may leave these
+// zero. The XPA125B firmware publishes them as read-only registers.
+#define REG_FW_PROFILE		33
+#define REG_SAFETY_SCHEMA	34
+#define REG_SAFETY_STATUS	35
+#define REG_RESET_CAUSE		36
+#define REG_MAX_PTT_SECONDS_MSB	37
+#define REG_MAX_PTT_SECONDS_LSB	38
+#define REG_ACTIVE_TX_BAND	39
+#define REG_ACTIVE_TX_FCODE	40
+
 #define REG_STATUS		167
 #define REG_IN_PINS		168
 #define REG_OUT_PINS		169
